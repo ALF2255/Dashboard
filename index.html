@@ -400,7 +400,7 @@ label.f{display:block}
 <div id="printArea"></div>
 <script>
 const $=id=>document.getElementById(id);
-const VERSION='v3.15.0';
+const VERSION='v3.16.0';
 let pair='BTC-USD',tf='1m',candles=[],last=null,open24=null,btCache={},loadedAt=0;
 const INSTR={
  'BTC-USD':{unit:'BTC',kind:'crypto'},
@@ -2889,18 +2889,23 @@ async function fwKlinesLong(sym,pages){let all=[],end=null;for(let p=0;p<pages;p
  return all.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],ct:k[6]}))}
 async function fwOos(){const box=$('fwOosBox'),btn=$('fwOos');if(btn.disabled)return;btn.disabled=true;
  const pc=v=>v==null?'–':(v>0?'+':'')+(v*100).toFixed(1).replace('.',',')+' %',tf=t=>t==null?'–':t.toFixed(1).replace('.',','),
-  tc=E=>!E.n?'–':`<span class="${E.n>=FW.edgeN&&E.t>=FW.edgeT?'up':E.t<0?'dn':''}">${tf(E.t)}</span>`,now=Date.now(),rows=[],ALL=[],H1=[],H2=[];
+  tc=E=>!E.n?'–':`<span class="${E.n>=FW.edgeN&&E.t>=FW.edgeT?'up':E.t<0?'dn':''}">${tf(E.t)}</span>`,now=Date.now(),rows=[],ALL=[],H1=[],H2=[],LA=[],LH1=[],LH2=[];
  try{for(let k=0;k<FW.oos.length;k++){const sym=FW.oos[k];box.innerHTML=`<div class="note">Lade ${sym.replace('USDT','')} … ${k+1} von ${FW.oos.length}</div>`;
    try{const d=(await fwKlinesLong(sym,3)).filter(b=>b.ct<now);if(d.length<200){rows.push([sym,null]);continue}
     const T=fwSignals(d),mid=Math.floor(d.length/2),xi=q=>q.x!=null?q.x:d.length-1,R=T.map(q=>q.r); // inkl. offenem Trade
     ALL.push(...R);H1.push(...T.filter(q=>xi(q)<mid).map(q=>q.r));H2.push(...T.filter(q=>xi(q)>=mid).map(q=>q.r));
-    rows.push([sym,fwEdge(R),fwEdge(T.filter(q=>xi(q)<mid).map(q=>q.r)),fwEdge(T.filter(q=>xi(q)>=mid).map(q=>q.r)),d.length])}
+    // v3.16.0 nur Käufe (LONG) – ob die Regel ohne Shorts, also für eigene Spot-Käufe, hält
+    const TL=T.filter(q=>q.d>0);LA.push(...TL.map(q=>q.r));LH1.push(...TL.filter(q=>xi(q)<mid).map(q=>q.r));LH2.push(...TL.filter(q=>xi(q)>=mid).map(q=>q.r));
+    rows.push([sym,fwEdge(R),fwEdge(T.filter(q=>xi(q)<mid).map(q=>q.r)),fwEdge(T.filter(q=>xi(q)>=mid).map(q=>q.r)),d.length,fwEdge(TL.map(q=>q.r))])}
    catch(e){rows.push([sym,null])}}
+  const LE=fwEdge(LA),LA1=fwEdge(LH1),LA2=fwEdge(LH2),lok=LE.ok&&LA1.ok&&LA2.ok,
+   lverdict=lok?'<b class="up">bestanden ✓</b>':LE.ok?'<b style="color:#c9a227">nur gesamt ✓</b>':LE.n<FW.edgeN?'<span class="note">zu wenige Trades</span>':'<b class="dn">nicht bestanden</b>';
   const E=fwEdge(ALL),A=fwEdge(H1),B=fwEdge(H2),pos=rows.filter(r=>r[1]&&r[1].n&&r[1].avg>0).length,cnt=rows.filter(r=>r[1]&&r[1].n).length;
   const ok=E.ok&&A.ok&&B.ok,verdict=ok?'<b class="up">Gegenprobe bestanden ✓</b> – Vorteil auch auf fremden Märkten und in beiden Hälften':E.ok?'<b style="color:#c9a227">nur gesamt ✓</b> – in einer Hälfte nicht bestätigt':E.n<FW.edgeN?'<span class="note">zu wenige Trades</span>':'<b class="dn">nicht bestanden</b> – auf fremden Märkten kein belegter Vorteil';
   box.innerHTML=`<div style="font-size:15px;margin:6px 0">${cnt} Märkte · ${E.n} Trades · Treffer ${E.n?Math.round(E.hit*100)+' %':'–'} · Ø ${pc(E.avg)} je Trade · t ${tf(E.t)} (1. Hälfte ${tf(A.t)} · 2. Hälfte ${tf(B.t)}) → ${verdict}</div>
+   <div style="font-size:15px;margin:6px 0"><b>Nur Käufe (ohne Shorts):</b> ${LE.n} Käufe · Treffer ${LE.n?Math.round(LE.hit*100)+' %':'–'} · Ø ${pc(LE.avg)} je Kauf · t ${tf(LE.t)} (1. Hälfte ${tf(LA1.t)} · 2. Hälfte ${tf(LA2.t)}) → ${lverdict}</div>
    <div class="note" style="margin-bottom:6px">${pos} von ${cnt} Märkten mit positivem Ø nach Kosten.</div>
-   <table><thead><tr><th>MARKT</th><th>TRADES</th><th>Ø JE TRADE</th><th>t</th><th>1. | 2. HÄLFTE</th><th>TAGE</th></tr></thead><tbody>${rows.map(r=>r[1]?`<tr><td>${r[0].replace('USDT','')}</td><td>${r[1].n}</td><td class="${r[1].avg>=0?'up':'dn'}">${pc(r[1].avg)}</td><td>${tc(r[1])}</td><td>${tc(r[2])} | ${tc(r[3])}</td><td>${r[4]}</td></tr>`:`<tr><td>${r[0].replace('USDT','')}</td><td colspan="5"><span class="note">keine Daten</span></td></tr>`).join('')}</tbody></table>
+   <table><thead><tr><th>MARKT</th><th>TRADES</th><th>Ø JE TRADE</th><th>t</th><th>1. | 2. HÄLFTE</th><th>NUR KAUF t</th><th>Ø JE KAUF</th><th>TAGE</th></tr></thead><tbody>${rows.map(r=>r[1]?`<tr><td>${r[0].replace('USDT','')}</td><td>${r[1].n}</td><td class="${r[1].avg>=0?'up':'dn'}">${pc(r[1].avg)}</td><td>${tc(r[1])}</td><td>${tc(r[2])} | ${tc(r[3])}</td><td>${tc(r[5])}</td><td class="${r[5].avg>=0?'up':'dn'}">${r[5].n?pc(r[5].avg):'–'}</td><td>${r[4]}</td></tr>`:`<tr><td>${r[0].replace('USDT','')}</td><td colspan="7"><span class="note">keine Daten</span></td></tr>`).join('')}</tbody></table>
    <div class="note" style="margin-top:6px">Gleiche Regeln und Kosten wie oben, nichts angepasst. Urteil wie beim Bot (t ≥ 2,5, mind. 30 Trades), „bestanden“ nur wenn gesamt <b>und</b> beide Hälften. Vorbehalt: Nur Coins, die es heute noch gibt („Überlebende“) – das schönt Rückblicke etwas. Der laufende Papier-Test oben bleibt der strengste Test.</div>`}
  finally{btn.disabled=false}}
 $('fwOos').onclick=()=>fwOos().catch(()=>{});

@@ -400,7 +400,7 @@ label.f{display:block}
 <div id="printArea"></div>
 <script>
 const $=id=>document.getElementById(id);
-const VERSION='v3.16.0';
+const VERSION='v3.17.0';
 let pair='BTC-USD',tf='1m',candles=[],last=null,open24=null,btCache={},loadedAt=0;
 const INSTR={
  'BTC-USD':{unit:'BTC',kind:'crypto'},
@@ -2861,21 +2861,24 @@ async function fwKlines(sym){for(const h of['https://data-api.binance.vision','h
 async function fwRun(){if(FW.busy)return;FW.busy=true;
  try{let st=fwStart();if(!st&&!syView())st=fwSetStart();
   const pc=v=>v==null?'–':(v>0?'+':'')+(v*100).toFixed(1).replace('.',',')+' %',tf=t=>t==null?'–':t.toFixed(1).replace('.',','),
-   dt=t=>new Date(t).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'UTC'}),now=Date.now(),rows=[],FWD=[],BK=[];
+   dt=t=>new Date(t).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'UTC'}),now=Date.now(),rows=[],FWD=[],BK=[],FWL=[],BKL=[];
   for(const[id,nm,sym]of FW.mk){
    try{const all=await fwKlines(sym),d=all.filter(b=>b.ct<now); // nur abgeschlossene Tageskerzen
     const T=fwSignals(d),cur=T.length&&T[T.length-1].x==null?T[T.length-1]:null,
      fw=st?T.filter(q=>d[q.i].t>=st):[],fwDone=fw.filter(q=>q.x!=null),bk=T.filter(q=>!st||d[q.i].t<st);
     FWD.push(...fw.map(q=>q.r));BK.push(...bk.map(q=>q.r)); // inkl. offener Trades (zum letzten Tagesschluss)
+    FWL.push(...fw.filter(q=>q.d>0).map(q=>q.r));BKL.push(...bk.filter(q=>q.d>0).map(q=>q.r)); // v3.17.0 nur Käufe
     const live=all[all.length-1].c,openR=cur?cur.d*(live/cur.e-1):null,
      nowTxt=cur?`<b class="${cur.d>0?'up':'dn'}">${cur.d>0?'LONG':'SHORT'}</b> seit ${dt(d[cur.i].t)} @ ${cur.e.toLocaleString('de-DE',{maximumFractionDigits:2})}<br><span class="${openR>=0?'up':'dn'}">${pc(openR)}</span> <span class="note">· Stop ${cur.sl.toLocaleString('de-DE',{maximumFractionDigits:2})}${st&&d[cur.i].t<st?' · vor Start eröffnet, zählt nicht':''}</span>`:'<span class="note">keine Position</span>',
      E=fwEdge(fw.map(q=>q.r)),B=fwEdge(bk.map(q=>q.r));
     rows.push(`<tr><td>${nm}</td><td>${nowTxt}</td><td>${fw.length} Signal${fw.length===1?'':'e'}<br><span class="note">${fwDone.length} abgeschlossen${E.n?' · Ø '+pc(E.avg)+' inkl. offen':''}</span></td><td>${B.n} Trades<br><span class="note">Ø ${pc(B.avg)} · t ${tf(B.t)}</span></td></tr>`)}
    catch(e){rows.push(`<tr><td>${nm}</td><td colspan="3"><span class="note">Kurse nicht abrufbar</span></td></tr>`)}}
   $('fwTb').innerHTML=rows.join('');
+  const EL=fwEdge(FWL),BL=fwEdge(BKL),
+   lv=!EL.n?'<span class="note">noch keine Käufe</span>':EL.n<FW.edgeN?`<span class="note">läuft · ${EL.n} von ${FW.edgeN} Käufen nötig</span>`:EL.ok?'<b class="up">Vorteil bestätigt ✓</b>':'<b class="dn">kein Beleg</b>';
   const E=fwEdge(FWD),B=fwEdge(BK),days=st?Math.floor((now-st)/864e5):0;
   const verdict=!E.n?'<span class="note">noch keine Trades</span>':E.n<FW.edgeN?`<span class="note">läuft · ${E.n} von ${FW.edgeN} Trades nötig</span>`:E.ok?'<b class="up">Vorteil bestätigt ✓</b>':'<b class="dn">kein Beleg</b>';
-  $('fwSum').innerHTML=st?`<div style="font-size:15px">Seit <b>${dt(st)}</b> (${days} Tag${days===1?'':'e'}): ${E.n} Trades (inkl. offener) · Treffer ${E.n?Math.round(E.hit*100)+' %':'–'} · Ø ${pc(E.avg)} je Trade · t ${tf(E.t)} → ${verdict}</div>`
+  $('fwSum').innerHTML=st?`<div style="font-size:15px">Seit <b>${dt(st)}</b> (${days} Tag${days===1?'':'e'}): ${E.n} Trades (inkl. offener) · Treffer ${E.n?Math.round(E.hit*100)+' %':'–'} · Ø ${pc(E.avg)} je Trade · t ${tf(E.t)} → ${verdict}</div>`+`<div style="font-size:15px;margin-top:4px"><b>Nur Käufe</b> (für eigene Spot-Käufe, Rückblick t ${tf(BL.t)}): ${EL.n} Käufe · Treffer ${EL.n?Math.round(EL.hit*100)+' %':'–'} · Ø ${pc(EL.avg)} je Kauf · t ${tf(EL.t)} → ${lv}</div>`
    :'<div class="note">Startet beim nächsten Öffnen auf dem Hauptgerät.</div>';
   $('fwNote').innerHTML=`<b>So liest du es:</b> „Jetzt“ = aktuelle Position nach den Regeln (Stand letzte abgeschlossene Tageskerze, Ergebnis zum Live-Kurs). „Seit Start“ = nur Signale ab dem Startdatum – das ist der eigentliche Test. „Rückblick“ = dieselben Regeln auf den rund 1000 Tagen davor, zum Vergleich (alle vier zusammen: ${B.n} Trades, t ${tf(B.t)}). Urteil: Vorteil erst bei mind. ${FW.edgeN} Trades (offene zählen zum letzten Schlusskurs mit) und t ≥ ${tf(FW.edgeT)}, t seit v3.15.0 auf Log-Renditen (die frühere Prozent-Rechnung war geschönt). Bei rund 40 Trades im Jahr (alle vier zusammen) dauert das etwa 8–10 Monate. Viele kleine Verluste und wenige große Gewinne sind bei dieser Strategie normal.`;
   FW.at=now}

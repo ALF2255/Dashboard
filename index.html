@@ -400,7 +400,7 @@ label.f{display:block}
 <div id="printArea"></div>
 <script>
 const $=id=>document.getElementById(id);
-const VERSION='v3.14.1';
+const VERSION='v3.15.0';
 let pair='BTC-USD',tf='1m',candles=[],last=null,open24=null,btCache={},loadedAt=0;
 const INSTR={
  'BTC-USD':{unit:'BTC',kind:'crypto'},
@@ -2851,8 +2851,10 @@ function fwSignals(d){const cl=d.map(b=>b.c),f=fwEma(cl,12),sl=fwEma(cl,26),m=cl
   if(!raw)continue;if(cur&&!cur.x&&cur.d===raw)continue;
   const e=d[i].c,at=A[i]||e*.01;cur={i,d:raw,e,sl:e-raw*2*at,x:null};T.push(cur)}
  T.forEach(q=>{q.r=q.x!=null?q.d*(q.px/q.e-1)-FW.cost:q.d*(d[d.length-1].c/q.e-1)-FW.cost});return T}
-function fwEdge(R){const n=R.length;if(!n)return{n:0};const avg=R.reduce((a,b)=>a+b,0)/n;let v=0;R.forEach(r=>v+=(r-avg)**2);
- const sd=n>1?Math.sqrt(v/(n-1)):0,t=sd>0?avg/(sd/Math.sqrt(n)):null;return{n,avg,t,hit:R.filter(r=>r>0).length/n,ok:n>=FW.edgeN&&t!=null&&t>=FW.edgeT}}
+// v3.15.0: t auf Log-Renditen ln(1+r) (wie Chartwerk v50) – Prozent-Renditen sind bei Kursrenditen nach oben verzerrt;
+// angezeigt wird weiter der einfache Ø. Offene Trades zählen zum letzten Schlusskurs mit (q.r ist dafür schon berechnet).
+function fwEdge(R){const n=R.length;if(!n)return{n:0};const avg=R.reduce((a,b)=>a+b,0)/n,L=R.map(r=>Math.log(Math.max(1e-6,1+r))),la=L.reduce((a,b)=>a+b,0)/n;let v=0;L.forEach(r=>v+=(r-la)**2);
+ const sd=n>1?Math.sqrt(v/(n-1)):0,t=sd>0?la/(sd/Math.sqrt(n)):null;return{n,avg,t,hit:R.filter(r=>r>0).length/n,ok:n>=FW.edgeN&&t!=null&&t>=FW.edgeT}}
 async function fwKlines(sym){for(const h of['https://data-api.binance.vision','https://api.binance.com']){
  try{const r=await fetch(`${h}/api/v3/klines?symbol=${sym}&interval=1d&limit=1000`,{cache:'no-store'});if(!r.ok)continue;const a=await r.json();
   if(Array.isArray(a)&&a.length)return a.map(k=>({t:k[0],o:+k[1],h:+k[2],l:+k[3],c:+k[4],ct:k[6]}))}catch(e){}}throw new Error('keine Kurse')}
@@ -2863,19 +2865,19 @@ async function fwRun(){if(FW.busy)return;FW.busy=true;
   for(const[id,nm,sym]of FW.mk){
    try{const all=await fwKlines(sym),d=all.filter(b=>b.ct<now); // nur abgeschlossene Tageskerzen
     const T=fwSignals(d),cur=T.length&&T[T.length-1].x==null?T[T.length-1]:null,
-     fw=st?T.filter(q=>d[q.i].t>=st):[],fwDone=fw.filter(q=>q.x!=null),bk=T.filter(q=>q.x!=null&&(!st||d[q.i].t<st));
-    FWD.push(...fwDone.map(q=>q.r));BK.push(...bk.map(q=>q.r));
+     fw=st?T.filter(q=>d[q.i].t>=st):[],fwDone=fw.filter(q=>q.x!=null),bk=T.filter(q=>!st||d[q.i].t<st);
+    FWD.push(...fw.map(q=>q.r));BK.push(...bk.map(q=>q.r)); // inkl. offener Trades (zum letzten Tagesschluss)
     const live=all[all.length-1].c,openR=cur?cur.d*(live/cur.e-1):null,
      nowTxt=cur?`<b class="${cur.d>0?'up':'dn'}">${cur.d>0?'LONG':'SHORT'}</b> seit ${dt(d[cur.i].t)} @ ${cur.e.toLocaleString('de-DE',{maximumFractionDigits:2})}<br><span class="${openR>=0?'up':'dn'}">${pc(openR)}</span> <span class="note">· Stop ${cur.sl.toLocaleString('de-DE',{maximumFractionDigits:2})}${st&&d[cur.i].t<st?' · vor Start eröffnet, zählt nicht':''}</span>`:'<span class="note">keine Position</span>',
-     E=fwEdge(fwDone.map(q=>q.r)),B=fwEdge(bk.map(q=>q.r));
-    rows.push(`<tr><td>${nm}</td><td>${nowTxt}</td><td>${fw.length} Signal${fw.length===1?'':'e'}<br><span class="note">${fwDone.length} abgeschlossen${E.n?' · Ø '+pc(E.avg):''}</span></td><td>${B.n} Trades<br><span class="note">Ø ${pc(B.avg)} · t ${tf(B.t)}</span></td></tr>`)}
+     E=fwEdge(fw.map(q=>q.r)),B=fwEdge(bk.map(q=>q.r));
+    rows.push(`<tr><td>${nm}</td><td>${nowTxt}</td><td>${fw.length} Signal${fw.length===1?'':'e'}<br><span class="note">${fwDone.length} abgeschlossen${E.n?' · Ø '+pc(E.avg)+' inkl. offen':''}</span></td><td>${B.n} Trades<br><span class="note">Ø ${pc(B.avg)} · t ${tf(B.t)}</span></td></tr>`)}
    catch(e){rows.push(`<tr><td>${nm}</td><td colspan="3"><span class="note">Kurse nicht abrufbar</span></td></tr>`)}}
   $('fwTb').innerHTML=rows.join('');
   const E=fwEdge(FWD),B=fwEdge(BK),days=st?Math.floor((now-st)/864e5):0;
-  const verdict=!E.n?'<span class="note">noch keine abgeschlossenen Trades</span>':E.n<FW.edgeN?`<span class="note">läuft · ${E.n} von ${FW.edgeN} Trades nötig</span>`:E.ok?'<b class="up">Vorteil bestätigt ✓</b>':'<b class="dn">kein Beleg</b>';
-  $('fwSum').innerHTML=st?`<div style="font-size:15px">Seit <b>${dt(st)}</b> (${days} Tag${days===1?'':'e'}): ${E.n} abgeschlossene Trades · Treffer ${E.n?Math.round(E.hit*100)+' %':'–'} · Ø ${pc(E.avg)} je Trade · t ${tf(E.t)} → ${verdict}</div>`
+  const verdict=!E.n?'<span class="note">noch keine Trades</span>':E.n<FW.edgeN?`<span class="note">läuft · ${E.n} von ${FW.edgeN} Trades nötig</span>`:E.ok?'<b class="up">Vorteil bestätigt ✓</b>':'<b class="dn">kein Beleg</b>';
+  $('fwSum').innerHTML=st?`<div style="font-size:15px">Seit <b>${dt(st)}</b> (${days} Tag${days===1?'':'e'}): ${E.n} Trades (inkl. offener) · Treffer ${E.n?Math.round(E.hit*100)+' %':'–'} · Ø ${pc(E.avg)} je Trade · t ${tf(E.t)} → ${verdict}</div>`
    :'<div class="note">Startet beim nächsten Öffnen auf dem Hauptgerät.</div>';
-  $('fwNote').innerHTML=`<b>So liest du es:</b> „Jetzt“ = aktuelle Position nach den Regeln (Stand letzte abgeschlossene Tageskerze, Ergebnis zum Live-Kurs). „Seit Start“ = nur Signale ab dem Startdatum – das ist der eigentliche Test. „Rückblick“ = dieselben Regeln auf den rund 1000 Tagen davor, zum Vergleich (alle vier zusammen: ${B.n} Trades, t ${tf(B.t)}). Urteil wie beim Bot: Vorteil erst bei mind. ${FW.edgeN} abgeschlossenen Trades und t ≥ ${tf(FW.edgeT)}. Bei rund 40 Trades im Jahr (alle vier zusammen) dauert das etwa 8–10 Monate. Viele kleine Verluste und wenige große Gewinne sind bei dieser Strategie normal.`;
+  $('fwNote').innerHTML=`<b>So liest du es:</b> „Jetzt“ = aktuelle Position nach den Regeln (Stand letzte abgeschlossene Tageskerze, Ergebnis zum Live-Kurs). „Seit Start“ = nur Signale ab dem Startdatum – das ist der eigentliche Test. „Rückblick“ = dieselben Regeln auf den rund 1000 Tagen davor, zum Vergleich (alle vier zusammen: ${B.n} Trades, t ${tf(B.t)}). Urteil: Vorteil erst bei mind. ${FW.edgeN} Trades (offene zählen zum letzten Schlusskurs mit) und t ≥ ${tf(FW.edgeT)}, t seit v3.15.0 auf Log-Renditen (die frühere Prozent-Rechnung war geschönt). Bei rund 40 Trades im Jahr (alle vier zusammen) dauert das etwa 8–10 Monate. Viele kleine Verluste und wenige große Gewinne sind bei dieser Strategie normal.`;
   FW.at=now}
  finally{FW.busy=false}}
 // Gegenprobe (v3.13.1): gleiche Regeln auf Märkten außerhalb der Suche – Ergebnis sofort statt nach Monaten.
@@ -2890,9 +2892,9 @@ async function fwOos(){const box=$('fwOosBox'),btn=$('fwOos');if(btn.disabled)re
   tc=E=>!E.n?'–':`<span class="${E.n>=FW.edgeN&&E.t>=FW.edgeT?'up':E.t<0?'dn':''}">${tf(E.t)}</span>`,now=Date.now(),rows=[],ALL=[],H1=[],H2=[];
  try{for(let k=0;k<FW.oos.length;k++){const sym=FW.oos[k];box.innerHTML=`<div class="note">Lade ${sym.replace('USDT','')} … ${k+1} von ${FW.oos.length}</div>`;
    try{const d=(await fwKlinesLong(sym,3)).filter(b=>b.ct<now);if(d.length<200){rows.push([sym,null]);continue}
-    const T=fwSignals(d).filter(q=>q.x!=null),mid=Math.floor(d.length/2),R=T.map(q=>q.r);
-    ALL.push(...R);H1.push(...T.filter(q=>q.x<mid).map(q=>q.r));H2.push(...T.filter(q=>q.x>=mid).map(q=>q.r));
-    rows.push([sym,fwEdge(R),fwEdge(T.filter(q=>q.x<mid).map(q=>q.r)),fwEdge(T.filter(q=>q.x>=mid).map(q=>q.r)),d.length])}
+    const T=fwSignals(d),mid=Math.floor(d.length/2),xi=q=>q.x!=null?q.x:d.length-1,R=T.map(q=>q.r); // inkl. offenem Trade
+    ALL.push(...R);H1.push(...T.filter(q=>xi(q)<mid).map(q=>q.r));H2.push(...T.filter(q=>xi(q)>=mid).map(q=>q.r));
+    rows.push([sym,fwEdge(R),fwEdge(T.filter(q=>xi(q)<mid).map(q=>q.r)),fwEdge(T.filter(q=>xi(q)>=mid).map(q=>q.r)),d.length])}
    catch(e){rows.push([sym,null])}}
   const E=fwEdge(ALL),A=fwEdge(H1),B=fwEdge(H2),pos=rows.filter(r=>r[1]&&r[1].n&&r[1].avg>0).length,cnt=rows.filter(r=>r[1]&&r[1].n).length;
   const ok=E.ok&&A.ok&&B.ok,verdict=ok?'<b class="up">Gegenprobe bestanden ✓</b> – Vorteil auch auf fremden Märkten und in beiden Hälften':E.ok?'<b style="color:#c9a227">nur gesamt ✓</b> – in einer Hälfte nicht bestätigt':E.n<FW.edgeN?'<span class="note">zu wenige Trades</span>':'<b class="dn">nicht bestanden</b> – auf fremden Märkten kein belegter Vorteil';

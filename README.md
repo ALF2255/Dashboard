@@ -44,7 +44,7 @@ Der Token wird nur im jeweiligen Browser gespeichert – nicht in der Datei, nic
 
 ## Versionen
 
-`index.html` ist immer die aktuelle Version (derzeit **v3.18.2**). Ältere Stände stehen in der Git-Historie dieses Repositorys.
+`index.html` ist immer die aktuelle Version (derzeit **v3.18.3**). Ältere Stände stehen in der Git-Historie dieses Repositorys.
 
 | Version | Neu |
 |---|---|
@@ -73,6 +73,7 @@ Der Token wird nur im jeweiligen Browser gespeichert – nicht in der Datei, nic
 | v3.18.0 | Karte „Nachfrage · Wer kauft Bitcoin?“: Protokoll der ETF-Flüsse (SoSoValue, eigener kostenloser Schlüssel, nur im Browser gespeichert) und des Coinbase-Aufschlags (stündlich, Hauptgerät, Schlüssel `btcnflog` wird synchronisiert); „Vorlauf prüfen“ testet Woche für Woche, ob die Spuren dem Kurs vorauslaufen oder folgen (Aufschlag ab 2017 aus Tageskerzen); CSV. Nur Anzeige, Bot unverändert |
 | v3.18.1 | Nachfrage: USDT-Kurs in Dollar aus dem Coinbase-Aufschlag herausgerechnet (sonst ≈ −0,13 % Dauerabschlag), fehlerhafte Tage über ±3 % weggelassen |
 | v3.18.2 | Nachfrage: Knopf „Speichern“ neben dem SoSoValue-Schlüssel (am Handy löste das Verlassen des Feldes nicht zuverlässig aus) |
+| v3.18.3 | Nachfrage: einmalig die ganze ETF-Geschichte seit 11.01.2024 (TFTC data.json, direkt oder über den Cloudflare-Worker, Version 3), fehlende Tage ergänzt – damit ist „Vorlauf prüfen“ für die ETF-Flüsse sofort möglich |
 | v3.14.0 | Karte „Fib-Methode (eigene Strategie)“: aktueller Bitcoin-Fib (Woche), Status investiert/wartet, nächste Kauf-/Verkaufsmarken und Trades – gleiche Regel wie Chartwerk „★ Fib (eigene)“, nur Anzeige, Bot unverändert |
 
 ## Testergebnisse bisher (Papier, Nov. 2026)

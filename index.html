@@ -413,7 +413,7 @@ label.f{display:block}
 <div id="printArea"></div>
 <script>
 const $=id=>document.getElementById(id);
-const VERSION='v3.18.2';
+const VERSION='v3.18.3';
 let pair='BTC-USD',tf='1m',candles=[],last=null,open24=null,btCache={},loadedAt=0;
 const INSTR={
  'BTC-USD':{unit:'BTC',kind:'crypto'},
@@ -3003,7 +3003,12 @@ init().then(()=>{syRender();if(SY.tok&&SY.role!=='off')syLoop(true)});setInterva
    let n=0;load();A.forEach(x=>{const d=x.date,v=parseFloat(x.total_net_inflow??x.totalNetInflow);if(d&&isFinite(v)){if(NL.etf[d]!==v)n++;NL.etf[d]=v}});
    NL.etfAt=Date.now();save();msg=A.length?`ETF-Flüsse: ${A.length} Handelstage geladen${n?`, ${n} neu oder geändert`:''}.`:'SoSoValue lieferte keine Daten – Antwortformat prüfen.'}
   catch(e){msg='ETF-Abruf blockiert (vermutlich vom Browser, CORS). Dann bräuchte es eine Weiterleitung über den Cloudflare-Worker.'}}
- async function pull(force){await Promise.all([snap(),etf(force)]);render()}
+ // v3.18.3 ganze ETF-Geschichte seit 11.01.2024 (TFTC data.json, direkt oder über den eigenen Cloudflare-Worker), fehlende Tage ergänzen
+ async function etfHist(){if(Object.keys(NL.etf).length>=400||roOnly())return;const u='https://www.tftc.io/bitcoin-etf-flows/data.json';let j=null;
+  for(const pre of['','https://kalshi.moberlaender71.workers.dev/?url=']){try{const r=await fetch(pre?pre+encodeURIComponent(u):u,{cache:'no-store'});if(r.ok)j=await r.json()}catch(e){}if(j&&Array.isArray(j.days))break}
+  if(!j||!Array.isArray(j.days)){msg+=' Ganze ETF-Geschichte nicht erreichbar – Worker-Code (Version 3) bei Cloudflare einsetzen.';return}
+  let n=0;load();j.days.forEach(x=>{const v=Number(x.netFlowUsd);if(x.date&&isFinite(v)&&NL.etf[x.date]==null){NL.etf[x.date]=v;n++}});save();msg+=` ETF-Geschichte: ${n} Tage ergänzt.`}
+ async function pull(force){await Promise.all([snap(),etf(force).then(etfHist)]);render()}
  function render(){const tb=$('nfTb');if(!tb)return;load();
   const byDay={};NL.cb.forEach(q=>{const d=day(q.t);(byDay[d]=byDay[d]||[]).push(q.p)});
   const days=[...new Set([...Object.keys(NL.etf),...Object.keys(byDay)])].sort().reverse().slice(0,14),E=Object.keys(NL.etf).sort();

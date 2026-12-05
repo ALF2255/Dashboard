@@ -197,7 +197,7 @@ label.f{display:block}
   <details style="margin-top:8px"><summary class="note" style="cursor:pointer">SoSoValue-Schlüssel (für die ETF-Flüsse)</summary>
     <input id="nfKey" placeholder="kostenloser API-Schlüssel von sosovalue.com" style="width:100%;margin-top:6px;box-sizing:border-box">
     <div class="note" style="margin-top:4px">Wird nur in diesem Browser gespeichert (nicht synchronisiert). Ohne Schlüssel läuft nur der Coinbase-Aufschlag.</div></details>
-  <div class="note" style="margin-top:8px">Protokoll: jede Stunde der Coinbase-Aufschlag, einmal am Tag die ETF-Flüsse (bis 300 Handelstage rückwirkend, danach wächst die Reihe von selbst) – nur am Hauptgerät, solange das Dashboard offen ist, über die Synchronisierung auf allen Geräten sichtbar. „Vorlauf prüfen“ testet Woche für Woche, ob ETF-Flüsse bzw. Aufschlag dem Kurs <b>vorauslaufen</b> (dann ein Hinweis) oder ihm nur <b>folgen</b> (dann nutzlos). Für den Aufschlag wird die Geschichte seit 2017 aus Tageskerzen von Coinbase und Binance berechnet. Binance notiert in USDT, kleine Abweichungen des USDT vom Dollar stecken mit im Aufschlag.</div>
+  <div class="note" style="margin-top:8px">Protokoll: jede Stunde der Coinbase-Aufschlag, einmal am Tag die ETF-Flüsse (bis 300 Handelstage rückwirkend, danach wächst die Reihe von selbst) – nur am Hauptgerät, solange das Dashboard offen ist, über die Synchronisierung auf allen Geräten sichtbar. „Vorlauf prüfen“ testet Woche für Woche, ob ETF-Flüsse bzw. Aufschlag dem Kurs <b>vorauslaufen</b> (dann ein Hinweis) oder ihm nur <b>folgen</b> (dann nutzlos). Für den Aufschlag wird die Geschichte seit 2017 aus Tageskerzen von Coinbase und Binance berechnet. Binance notiert in USDT; der USDT-Kurs in Dollar (Coinbase USDT-USD) wird herausgerechnet (Geschichte ab 2021), fehlerhafte Tage über ±3 % bleiben weg.</div>
 </div>
 
 <div class="card">
@@ -413,7 +413,7 @@ label.f{display:block}
 <div id="printArea"></div>
 <script>
 const $=id=>document.getElementById(id);
-const VERSION='v3.18.0';
+const VERSION='v3.18.1';
 let pair='BTC-USD',tf='1m',candles=[],last=null,open24=null,btCache={},loadedAt=0;
 const INSTR={
  'BTC-USD':{unit:'BTC',kind:'crypto'},
@@ -2993,8 +2993,8 @@ init().then(()=>{syRender();if(SY.tok&&SY.role!=='off')syLoop(true)});setInterva
   cls=v=>v==null?'':v>=0?'style="color:var(--g,#26a69a)"':'style="color:var(--r,#ef5350)"';
  const ki=$('nfKey');if(ki){ki.value=key();ki.onchange=()=>{try{localStorage.setItem('sosoKey',ki.value.trim())}catch(e){};NL.etfAt=0;pull(true)}}
  async function snap(){if(roOnly())return;const lt=NL.cb.length?NL.cb[NL.cb.length-1].t:0;if(Date.now()-lt<55*60e3)return;
-  try{const[a,b]=await Promise.all([fetch('https://api.exchange.coinbase.com/products/BTC-USD/ticker',{cache:'no-store'}).then(r=>r.json()),fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT',{cache:'no-store'}).then(r=>r.json())]);
-   const cb=parseFloat(a.price),bn=parseFloat(b.price);if(!(cb>0&&bn>0))return;load();NL.cb.push({t:Date.now(),cb,bn,p:+((cb/bn-1)*100).toFixed(4)});if(NL.cb.length>9000)NL.cb=NL.cb.slice(-9000);save()}catch(e){}}
+  try{const[a,b,u]=await Promise.all([fetch('https://api.exchange.coinbase.com/products/BTC-USD/ticker',{cache:'no-store'}).then(r=>r.json()),fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT',{cache:'no-store'}).then(r=>r.json()),fetch('https://api.exchange.coinbase.com/products/USDT-USD/ticker',{cache:'no-store'}).then(r=>r.json()).catch(()=>({}))]);
+   const cb=parseFloat(a.price),bn=parseFloat(b.price),us=parseFloat(u.price),uf=us>0.9&&us<1.1?us:1;if(!(cb>0&&bn>0))return;load();NL.cb.push({t:Date.now(),cb,bn,u:uf,p:+((cb/(bn*uf)-1)*100).toFixed(4)});if(NL.cb.length>9000)NL.cb=NL.cb.slice(-9000);save()}catch(e){}}
  async function etf(force){const k=key();if(!k){msg='Für die ETF-Flüsse fehlt der SoSoValue-Schlüssel (unten aufklappen).';return}
   if(roOnly()&&!force)return;if(!force&&Date.now()-(NL.etfAt||0)<6*3600e3)return;
   try{const r=await fetch('https://openapi.sosovalue.com/openapi/v1/etfs/summary-history?symbol=BTC&country_code=US&limit=300',{headers:{'x-soso-api-key':k},cache:'no-store'});
@@ -3020,8 +3020,9 @@ init().then(()=>{syRender();if(SY.tok&&SY.role!=='off')syLoop(true)});setInterva
    if(Array.isArray(j))j.forEach(k=>{cb[k[0]*1000]=k[4]});await new Promise(r=>setTimeout(r,250))}
   for(let s=t0;s<now;){const j=await fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1d&startTime=${s}&limit=1000`,{cache:'no-store'}).then(r=>r.json());
    if(!Array.isArray(j)||!j.length)break;j.forEach(k=>{bn[k[0]]=parseFloat(k[4])});s=j[j.length-1][0]+D;if(j.length<1000)break}
+  const ut={};for(let s=Date.UTC(2021,3,1);s<now;s+=300*D){const e=Math.min(now,s+299*D);try{const j=await fetch(`https://api.exchange.coinbase.com/products/USDT-USD/candles?granularity=86400&start=${new Date(s).toISOString()}&end=${new Date(e).toISOString()}`,{cache:'no-store'}).then(r=>r.json());if(Array.isArray(j))j.forEach(k=>{ut[k[0]*1000]=k[4]})}catch(_){}await new Promise(r=>setTimeout(r,250))}
   const T=Object.keys(bn).map(Number).filter(t=>cb[t]>0).sort((a,b)=>a-b).slice(0,-1);
-  HIST=T.map(t=>({t,c:bn[t],p:(cb[t]/bn[t]-1)*100}));return HIST}
+  HIST=T.map(t=>({t,c:bn[t],p:(cb[t]/(bn[t]*(ut[t]>0.9&&ut[t]<1.1?ut[t]:1))-1)*100})).filter(q=>Math.abs(q.p)<3);return HIST}
  const corr=(X,Y)=>{const n=X.length;if(n<10)return null;const mx=X.reduce((a,b)=>a+b,0)/n,my=Y.reduce((a,b)=>a+b,0)/n;let sxy=0,sx=0,sy=0;for(let i=0;i<n;i++){sxy+=(X[i]-mx)*(Y[i]-my);sx+=(X[i]-mx)**2;sy+=(Y[i]-my)**2}
    const r=sxy/Math.sqrt(sx*sy);return{r,n,t:r*Math.sqrt((n-2)/Math.max(1e-9,1-r*r))}},
   f2=v=>v==null?'–':v.toFixed(2).replace('.',','),

@@ -195,7 +195,7 @@ label.f{display:block}
   <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button id="nfTest" style="padding:8px 12px">Vorlauf prüfen</button><button id="nfCsv" style="padding:8px 12px">CSV</button></div>
   <div id="nfRes" style="margin-top:8px"></div>
   <details style="margin-top:8px"><summary class="note" style="cursor:pointer">SoSoValue-Schlüssel (für die ETF-Flüsse)</summary>
-    <input id="nfKey" placeholder="kostenloser API-Schlüssel von sosovalue.com" style="width:100%;margin-top:6px;box-sizing:border-box">
+    <div class="row" style="gap:6px;margin-top:6px"><input id="nfKey" placeholder="API-Schlüssel von sosovalue.com" style="flex:1;min-width:0;box-sizing:border-box" autocomplete="off"><button id="nfKeyS" style="padding:8px 12px">Speichern</button></div>
     <div class="note" style="margin-top:4px">Wird nur in diesem Browser gespeichert (nicht synchronisiert). Ohne Schlüssel läuft nur der Coinbase-Aufschlag.</div></details>
   <div class="note" style="margin-top:8px">Protokoll: jede Stunde der Coinbase-Aufschlag, einmal am Tag die ETF-Flüsse (bis 300 Handelstage rückwirkend, danach wächst die Reihe von selbst) – nur am Hauptgerät, solange das Dashboard offen ist, über die Synchronisierung auf allen Geräten sichtbar. „Vorlauf prüfen“ testet Woche für Woche, ob ETF-Flüsse bzw. Aufschlag dem Kurs <b>vorauslaufen</b> (dann ein Hinweis) oder ihm nur <b>folgen</b> (dann nutzlos). Für den Aufschlag wird die Geschichte seit 2017 aus Tageskerzen von Coinbase und Binance berechnet. Binance notiert in USDT; der USDT-Kurs in Dollar (Coinbase USDT-USD) wird herausgerechnet (Geschichte ab 2021), fehlerhafte Tage über ±3 % bleiben weg.</div>
 </div>
@@ -413,7 +413,7 @@ label.f{display:block}
 <div id="printArea"></div>
 <script>
 const $=id=>document.getElementById(id);
-const VERSION='v3.18.1';
+const VERSION='v3.18.2';
 let pair='BTC-USD',tf='1m',candles=[],last=null,open24=null,btCache={},loadedAt=0;
 const INSTR={
  'BTC-USD':{unit:'BTC',kind:'crypto'},
@@ -2991,7 +2991,7 @@ init().then(()=>{syRender();if(SY.tok&&SY.role!=='off')syLoop(true)});setInterva
   pc=v=>v==null?'–':(v>=0?'+':'')+v.toFixed(3).replace('.',',')+' %',
   mio=v=>v==null?'–':(v>=0?'+':'−')+Math.abs(v/1e6).toLocaleString('de-DE',{maximumFractionDigits:0})+' Mio. $',
   cls=v=>v==null?'':v>=0?'style="color:var(--g,#26a69a)"':'style="color:var(--r,#ef5350)"';
- const ki=$('nfKey');if(ki){ki.value=key();ki.onchange=()=>{try{localStorage.setItem('sosoKey',ki.value.trim())}catch(e){};NL.etfAt=0;pull(true)}}
+ const ki=$('nfKey');if(ki){ki.value=key();const sv=()=>{const v=ki.value.trim();if(v===key())return;try{localStorage.setItem('sosoKey',v)}catch(e){};NL.etfAt=0;msg=v?'Schlüssel gespeichert – lade ETF-Flüsse …':'Schlüssel gelöscht.';render();pull(true)};ki.onchange=sv;$('nfKeyS').onclick=sv}
  async function snap(){if(roOnly())return;const lt=NL.cb.length?NL.cb[NL.cb.length-1].t:0;if(Date.now()-lt<55*60e3)return;
   try{const[a,b,u]=await Promise.all([fetch('https://api.exchange.coinbase.com/products/BTC-USD/ticker',{cache:'no-store'}).then(r=>r.json()),fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT',{cache:'no-store'}).then(r=>r.json()),fetch('https://api.exchange.coinbase.com/products/USDT-USD/ticker',{cache:'no-store'}).then(r=>r.json()).catch(()=>({}))]);
    const cb=parseFloat(a.price),bn=parseFloat(b.price),us=parseFloat(u.price),uf=us>0.9&&us<1.1?us:1;if(!(cb>0&&bn>0))return;load();NL.cb.push({t:Date.now(),cb,bn,u:uf,p:+((cb/(bn*uf)-1)*100).toFixed(4)});if(NL.cb.length>9000)NL.cb=NL.cb.slice(-9000);save()}catch(e){}}

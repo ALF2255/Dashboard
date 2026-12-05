@@ -44,7 +44,7 @@ Der Token wird nur im jeweiligen Browser gespeichert – nicht in der Datei, nic
 
 ## Versionen
 
-`index.html` ist immer die aktuelle Version (derzeit **v3.17.0**). Ältere Stände stehen in der Git-Historie dieses Repositorys.
+`index.html` ist immer die aktuelle Version (derzeit **v3.18.0**). Ältere Stände stehen in der Git-Historie dieses Repositorys.
 
 | Version | Neu |
 |---|---|
@@ -70,6 +70,7 @@ Der Token wird nur im jeweiligen Browser gespeichert – nicht in der Datei, nic
 | v3.15.0 | Papier-Test MACD und Gegenprobe: t auf Log-Renditen, offene Trades zählen zum letzten Schlusskurs (wie Chartwerk v50 – die frühere Prozent-Rechnung gab an Zufallskursen Scheinvorteile). Bot-Prüfung (R-Vielfache mit Stopp/Ziel/Zeitlimit) unverändert |
 | v3.16.0 | Gegenprobe zeigt zusätzlich „nur Käufe“ (LONG ohne Shorts): gesamt, je Hälfte und je Markt – ob die MACD-Regel auch für eigene Spot-Käufe hält (Chartwerk-Strategie-Suche nur Krypto: nur Käufe t 3,4, Hälften 2,7 / 2,1) |
 | v3.17.0 | Papier-Test MACD: zusätzliche Zeile „Nur Käufe“ seit Start (eigenes Urteil ab 30 Käufen, dazu Rückblick-t) – die Regel soll vor allem für eigene Spot-Käufe getestet werden (Gegenprobe nur Käufe t 3,1) |
+| v3.18.0 | Karte „Nachfrage · Wer kauft Bitcoin?“: Protokoll der ETF-Flüsse (SoSoValue, eigener kostenloser Schlüssel, nur im Browser gespeichert) und des Coinbase-Aufschlags (stündlich, Hauptgerät, Schlüssel `btcnflog` wird synchronisiert); „Vorlauf prüfen“ testet Woche für Woche, ob die Spuren dem Kurs vorauslaufen oder folgen (Aufschlag ab 2017 aus Tageskerzen); CSV. Nur Anzeige, Bot unverändert |
 | v3.14.0 | Karte „Fib-Methode (eigene Strategie)“: aktueller Bitcoin-Fib (Woche), Status investiert/wartet, nächste Kauf-/Verkaufsmarken und Trades – gleiche Regel wie Chartwerk „★ Fib (eigene)“, nur Anzeige, Bot unverändert |
 
 ## Testergebnisse bisher (Papier, Nov. 2026)

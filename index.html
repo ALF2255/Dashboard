@@ -187,6 +187,19 @@ label.f{display:block}
   <div class="note" style="margin-top:8px"><b>So liest du es:</b> „90 %“ = diese Marke wird fast sicher noch erreicht, „50 %“ = 50:50, „10 %“ = nur geringe Chance. Beim Höchststand gilt: Liegt die 90-%-Marke schon nahe am aktuellen Kurs, erwartet der Markt kaum weiteren Anstieg. Beim Tiefststand entsprechend umgekehrt.</div>
 </div>
 
+<div class="card" id="nfCard">
+  <div class="row"><div class="m">NACHFRAGE · WER KAUFT BITCOIN?</div><button id="nfRun" style="margin-left:auto;padding:8px 12px">Aktualisieren</button></div>
+  <div class="note" style="margin:6px 0">Zwei Spuren der großen Käufer: <b>ETF-Flüsse</b> (Geld, das täglich in die US-Bitcoin-ETFs fließt oder abgezogen wird, Quelle SoSoValue) und der <b>Coinbase-Aufschlag</b> (zahlen US-Käufer auf Coinbase mehr als auf Binance, kaufen dort gerade viele). Nur Anzeige und Protokoll, der Bot nutzt es nicht.</div>
+  <div id="nfNow" class="note" style="margin:4px 0"></div>
+  <table><thead><tr><th>TAG</th><th>ETF-FLUSS</th><th>ETF 5 TAGE</th><th>COINBASE-AUFSCHLAG</th></tr></thead><tbody id="nfTb"></tbody></table>
+  <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button id="nfTest" style="padding:8px 12px">Vorlauf prüfen</button><button id="nfCsv" style="padding:8px 12px">CSV</button></div>
+  <div id="nfRes" style="margin-top:8px"></div>
+  <details style="margin-top:8px"><summary class="note" style="cursor:pointer">SoSoValue-Schlüssel (für die ETF-Flüsse)</summary>
+    <input id="nfKey" placeholder="kostenloser API-Schlüssel von sosovalue.com" style="width:100%;margin-top:6px;box-sizing:border-box">
+    <div class="note" style="margin-top:4px">Wird nur in diesem Browser gespeichert (nicht synchronisiert). Ohne Schlüssel läuft nur der Coinbase-Aufschlag.</div></details>
+  <div class="note" style="margin-top:8px">Protokoll: jede Stunde der Coinbase-Aufschlag, einmal am Tag die ETF-Flüsse (bis 300 Handelstage rückwirkend, danach wächst die Reihe von selbst) – nur am Hauptgerät, solange das Dashboard offen ist, über die Synchronisierung auf allen Geräten sichtbar. „Vorlauf prüfen“ testet Woche für Woche, ob ETF-Flüsse bzw. Aufschlag dem Kurs <b>vorauslaufen</b> (dann ein Hinweis) oder ihm nur <b>folgen</b> (dann nutzlos). Für den Aufschlag wird die Geschichte seit 2017 aus Tageskerzen von Coinbase und Binance berechnet. Binance notiert in USDT, kleine Abweichungen des USDT vom Dollar stecken mit im Aufschlag.</div>
+</div>
+
 <div class="card">
   <div class="row"><div class="m">MEIN DEPOT · EIGENE BESTÄNDE</div><select id="dpCcy" style="padding:2px 8px"><option value="EUR">EUR</option><option value="USD">USD</option></select></div>
   <div class="note" style="margin:6px 0">Hier trägst du deine echten Bestände ein, nur zur Ansicht (keine Orders). Die Eingaben bleiben lokal in deinem Browser. Einstandskurse in der gewählten Währung eingeben (optional).</div>
@@ -400,7 +413,7 @@ label.f{display:block}
 <div id="printArea"></div>
 <script>
 const $=id=>document.getElementById(id);
-const VERSION='v3.17.0';
+const VERSION='v3.18.0';
 let pair='BTC-USD',tf='1m',candles=[],last=null,open24=null,btCache={},loadedAt=0;
 const INSTR={
  'BTC-USD':{unit:'BTC',kind:'crypto'},
@@ -2967,6 +2980,76 @@ async function fbRun(){if(FB.busy)return;FB.busy=true;const box=$('fbBox');
  finally{FB.busy=false}}
 setTimeout(()=>{fbRun().catch(()=>{})},4000);setInterval(()=>{if(Date.now()-FB.at>60*60e3)fbRun().catch(()=>{})},5*60e3);
 init().then(()=>{syRender();if(SY.tok&&SY.role!=='off')syLoop(true)});setInterval(tick,2000);addEventListener('resize',render);
+
+// v3.18.0 Nachfrage-Protokoll: ETF-Flüsse (SoSoValue, eigener Schlüssel) und Coinbase-Aufschlag; „Vorlauf prüfen“. Nur Anzeige, Bot unverändert.
+(function(){
+ const NK='btcnflog',D=864e5,W=7*D,WK=t=>Math.floor((t+3*D)/W),day=t=>new Date(t).toISOString().slice(0,10);
+ let NL=(()=>{try{const r=JSON.parse(localStorage.getItem(NK));if(r&&Array.isArray(r.cb)&&r.etf)return r}catch(e){}return{cb:[],etf:{},etfAt:0}})(),HIST=null,msg='';
+ const save=()=>{try{localStorage.setItem(NK,JSON.stringify(NL))}catch(e){}},
+  key=()=>{try{return localStorage.getItem('sosoKey')||''}catch(e){return''}},
+  load=()=>{try{const r=JSON.parse(localStorage.getItem(NK));if(r&&Array.isArray(r.cb)&&r.etf)NL=r}catch(e){}},
+  pc=v=>v==null?'–':(v>=0?'+':'')+v.toFixed(3).replace('.',',')+' %',
+  mio=v=>v==null?'–':(v>=0?'+':'−')+Math.abs(v/1e6).toLocaleString('de-DE',{maximumFractionDigits:0})+' Mio. $',
+  cls=v=>v==null?'':v>=0?'style="color:var(--g,#26a69a)"':'style="color:var(--r,#ef5350)"';
+ const ki=$('nfKey');if(ki){ki.value=key();ki.onchange=()=>{try{localStorage.setItem('sosoKey',ki.value.trim())}catch(e){};NL.etfAt=0;pull(true)}}
+ async function snap(){if(roOnly())return;const lt=NL.cb.length?NL.cb[NL.cb.length-1].t:0;if(Date.now()-lt<55*60e3)return;
+  try{const[a,b]=await Promise.all([fetch('https://api.exchange.coinbase.com/products/BTC-USD/ticker',{cache:'no-store'}).then(r=>r.json()),fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT',{cache:'no-store'}).then(r=>r.json())]);
+   const cb=parseFloat(a.price),bn=parseFloat(b.price);if(!(cb>0&&bn>0))return;load();NL.cb.push({t:Date.now(),cb,bn,p:+((cb/bn-1)*100).toFixed(4)});if(NL.cb.length>9000)NL.cb=NL.cb.slice(-9000);save()}catch(e){}}
+ async function etf(force){const k=key();if(!k){msg='Für die ETF-Flüsse fehlt der SoSoValue-Schlüssel (unten aufklappen).';return}
+  if(roOnly()&&!force)return;if(!force&&Date.now()-(NL.etfAt||0)<6*3600e3)return;
+  try{const r=await fetch('https://openapi.sosovalue.com/openapi/v1/etfs/summary-history?symbol=BTC&country_code=US&limit=300',{headers:{'x-soso-api-key':k},cache:'no-store'});
+   if(!r.ok){msg='SoSoValue antwortet mit Fehler '+r.status+(r.status===401||r.status===403?' – Schlüssel prüfen.':'.');return}
+   const j=await r.json(),A=Array.isArray(j)?j:Array.isArray(j.data)?j.data:Array.isArray(j.data&&j.data.list)?j.data.list:[];
+   let n=0;load();A.forEach(x=>{const d=x.date,v=parseFloat(x.total_net_inflow??x.totalNetInflow);if(d&&isFinite(v)){if(NL.etf[d]!==v)n++;NL.etf[d]=v}});
+   NL.etfAt=Date.now();save();msg=A.length?`ETF-Flüsse: ${A.length} Handelstage geladen${n?`, ${n} neu oder geändert`:''}.`:'SoSoValue lieferte keine Daten – Antwortformat prüfen.'}
+  catch(e){msg='ETF-Abruf blockiert (vermutlich vom Browser, CORS). Dann bräuchte es eine Weiterleitung über den Cloudflare-Worker.'}}
+ async function pull(force){await Promise.all([snap(),etf(force)]);render()}
+ function render(){const tb=$('nfTb');if(!tb)return;load();
+  const byDay={};NL.cb.forEach(q=>{const d=day(q.t);(byDay[d]=byDay[d]||[]).push(q.p)});
+  const days=[...new Set([...Object.keys(NL.etf),...Object.keys(byDay)])].sort().reverse().slice(0,14),E=Object.keys(NL.etf).sort();
+  const sum5=d=>{const i=E.indexOf(d);if(i<4)return null;return E.slice(i-4,i+1).reduce((a,k)=>a+NL.etf[k],0)};
+  tb.innerHTML=days.length?days.map(d=>{const f=NL.etf[d]??null,p=byDay[d]?byDay[d].reduce((a,b)=>a+b,0)/byDay[d].length:null,s5=NL.etf[d]!=null?sum5(d):null;
+   return`<tr><td>${d.split('-').reverse().join('.')}</td><td ${cls(f)}>${mio(f)}</td><td ${cls(s5)}>${mio(s5)}</td><td ${cls(p)}>${pc(p)}</td></tr>`}).join(''):'<tr><td colspan="4">Noch keine Daten – das Hauptgerät sammelt ab jetzt.</td></tr>';
+  const lc=NL.cb[NL.cb.length-1],m30=E.slice(-21).reduce((a,k)=>a+NL.etf[k],0);
+  $('nfNow').innerHTML=(lc?`Coinbase-Aufschlag jetzt <b ${cls(lc.p)}>${pc(lc.p)}</b> (${new Date(lc.t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}) – ${lc.p>=0?'US-Käufer zahlen mehr':'US-Anleger verkaufen eher'}.`:'Coinbase-Aufschlag: noch kein Wert.')+
+   (E.length>=21?` · ETF-Flüsse letzte 21 Handelstage: <b ${cls(m30)}>${mio(m30)}</b>.`:'')+(msg?`<br>${msg}`:'')}
+ // Geschichte: Tageskerzen Coinbase (BTC-USD) und Binance (BTCUSDT) ab 17.08.2017
+ async function hist(){if(HIST)return HIST;const t0=Date.UTC(2017,7,17),now=Date.now(),cb={},bn={};
+  for(let s=t0;s<now;s+=300*D){const e=Math.min(now,s+299*D);
+   const j=await fetch(`https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400&start=${new Date(s).toISOString()}&end=${new Date(e).toISOString()}`,{cache:'no-store'}).then(r=>r.json());
+   if(Array.isArray(j))j.forEach(k=>{cb[k[0]*1000]=k[4]});await new Promise(r=>setTimeout(r,250))}
+  for(let s=t0;s<now;){const j=await fetch(`https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1d&startTime=${s}&limit=1000`,{cache:'no-store'}).then(r=>r.json());
+   if(!Array.isArray(j)||!j.length)break;j.forEach(k=>{bn[k[0]]=parseFloat(k[4])});s=j[j.length-1][0]+D;if(j.length<1000)break}
+  const T=Object.keys(bn).map(Number).filter(t=>cb[t]>0).sort((a,b)=>a-b).slice(0,-1);
+  HIST=T.map(t=>({t,c:bn[t],p:(cb[t]/bn[t]-1)*100}));return HIST}
+ const corr=(X,Y)=>{const n=X.length;if(n<10)return null;const mx=X.reduce((a,b)=>a+b,0)/n,my=Y.reduce((a,b)=>a+b,0)/n;let sxy=0,sx=0,sy=0;for(let i=0;i<n;i++){sxy+=(X[i]-mx)*(Y[i]-my);sx+=(X[i]-mx)**2;sy+=(Y[i]-my)**2}
+   const r=sxy/Math.sqrt(sx*sy);return{r,n,t:r*Math.sqrt((n-2)/Math.max(1e-9,1-r*r))}},
+  f2=v=>v==null?'–':v.toFixed(2).replace('.',','),
+  // Wochenwerte: x je Woche (Mittel bzw. Summe), Ertrag je Woche aus Binance-Schlusskursen
+  weeks=(H,xOf)=>{const G=new Map();H.forEach(q=>{const k=WK(q.t);(G.get(k)||G.set(k,[]).get(k)).push(q)});const K=[...G.keys()].sort((a,b)=>a-b),O=[];
+   for(let i=1;i<K.length;i++){const a=G.get(K[i-1]),b=G.get(K[i]);if(K[i]-K[i-1]!==1)continue;const x=xOf(b);if(x==null)continue;O.push({k:K[i],x,r:Math.log(b[b.length-1].c/a[a.length-1].c)})}return O},
+  test=(O,nm,unit)=>{const L=[],S=[],G=[];for(let i=0;i+1<O.length;i++){if(O[i+1].k!==O[i].k+1)continue;L.push([O[i].x,O[i+1].r]);G.push([O[i].r,O[i+1].x])}O.forEach(o=>S.push([o.x,o.r]));
+   const c=A=>corr(A.map(a=>a[0]),A.map(a=>a[1])),h=Math.floor(L.length/2),lead=c(L),same=c(S),lag=c(G),l1=c(L.slice(0,h)),l2=c(L.slice(h));
+   const srt=[...L].sort((a,b)=>a[0]-b[0]),q=Math.floor(srt.length/3),av=A=>A.length?A.reduce((s,a)=>s+a[1],0)/A.length:null,lo=av(srt.slice(0,q)),hi=av(srt.slice(-q)),pc2=v=>v==null?'–':((Math.exp(v)-1)*100).toFixed(2).replace('.',',')+' %';
+   const ok=lead&&Math.abs(lead.t)>=2.5&&l1&&l2&&Math.sign(l1.r)===Math.sign(l2.r)&&Math.sign(l1.r)===Math.sign(lead.r);
+   return`<tr><td>${nm}</td><td>${lead?lead.n:'–'}</td><td><b>${f2(lead&&lead.t)}</b> (${f2(l1&&l1.t)} / ${f2(l2&&l2.t)})</td><td>${f2(same&&same.t)}</td><td>${f2(lag&&lag.t)}</td><td>${pc2(hi)} / ${pc2(lo)}</td><td>${ok?'<b>Vorlauf ✓</b>':lag&&Math.abs(lag.t)>=2.5?'folgt dem Kurs':'kein Vorlauf'}</td></tr>`};
+ let busy=false;
+ $('nfTest').onclick=async()=>{if(busy)return;busy=true;const el=$('nfRes');el.innerHTML='<div class="note">Lade Tageskerzen von Coinbase und Binance seit 2017 …</div>';
+  try{const H=await hist(),E=NL.etf,rows=[];
+   const Op=weeks(H,b=>b.reduce((a,q)=>a+q.p,0)/b.length);rows.push(test(Op,'Coinbase-Aufschlag (Wochenmittel)'));
+   const He=H.filter(q=>q.t>=Date.UTC(2024,0,8)).map(q=>Object.assign({},q,{f:E[day(q.t)]})),Oe=weeks(He,b=>{const v=b.filter(q=>q.f!=null);return v.length>=3?v.reduce((a,q)=>a+q.f,0):null});
+   rows.push(Oe.length>=20?test(Oe,`ETF-Flüsse (Wochensumme, ${Oe.length} Wochen)`):`<tr><td>ETF-Flüsse</td><td colspan="6">zu wenig Wochen im Protokoll (${Oe.length}) – Schlüssel eintragen, mit der Zeit wächst die Reihe</td></tr>`);
+   el.innerHTML=`<table><thead><tr><th>SPUR</th><th>WOCHEN</th><th>VORLAUF t (HÄLFTEN)</th><th>GLEICHE WOCHE t</th><th>FOLGT t</th><th>NÄCHSTE WOCHE: HOCH / TIEF</th><th>URTEIL</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    <div class="note" style="margin-top:6px"><b>Vorlauf</b>: Wert dieser Woche gegen den Bitcoin-Ertrag der <b>nächsten</b> Woche (nur das wäre nützlich). <b>Gleiche Woche</b>: Wert und Ertrag derselben Woche. <b>Folgt</b>: Ertrag dieser Woche gegen den Wert der nächsten (Anleger laufen dem Kurs hinterher). Urteil „Vorlauf ✓“ erst ab |t| ≥ 2,5 und gleicher Richtung in beiden Hälften. „Hoch / Tief“: Ø Ertrag der nächsten Woche nach dem Drittel mit dem höchsten bzw. tiefsten Wert. Zwei Spuren getestet – ein knapper Treffer kann Zufall sein. Nur Rückblick, keine Anlageberatung.</div>`;
+   window._nfCsv={H,Op,Oe}}
+  catch(e){el.innerHTML='<div class="note">Abruf fehlgeschlagen: '+e.message+'</div>'}finally{busy=false}};
+ $('nfCsv').onclick=()=>{const E=Object.keys(NL.etf).sort(),byDay={};NL.cb.forEach(q=>{const d=day(q.t);(byDay[d]=byDay[d]||[]).push(q.p)});
+  const ds=[...new Set([...E,...Object.keys(byDay)])].sort(),H=(window._nfCsv&&window._nfCsv.H)||[],hp={};H.forEach(q=>hp[day(q.t)]=q);
+  const all=[...new Set([...ds,...Object.keys(hp)])].sort(),n=(v,d)=>v==null?'':v.toFixed(d).replace('.',',');
+  dl(`btc-nachfrage-${stamp()}.csv`,'Tag;ETF-Fluss USD;Coinbase-Aufschlag % (Protokoll, Mittel);Coinbase-Aufschlag % (Tageskerzen);BTC Schluss Binance\n'+all.map(d=>[d,NL.etf[d]!=null?Math.round(NL.etf[d]):'',byDay[d]?n(byDay[d].reduce((a,b)=>a+b,0)/byDay[d].length,4):'',hp[d]?n(hp[d].p,4):'',hp[d]?n(hp[d].c,2):''].join(';')).join('\n'))};
+ $('nfRun').onclick=()=>pull(true);
+ setInterval(()=>pull(false),10*60e3);setTimeout(()=>pull(false),9000);setTimeout(render,2500);
+})();
 </script>
 </body>
 </html>
